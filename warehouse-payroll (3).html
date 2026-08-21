@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ระบบเวลาทำงาน &amp; ค่าแรง | คลังวัตถุดิบ</title>
+<style>
+:root{
+  --bg:#181C20;
+  --surface:#21262C;
+  --surface2:#2A3038;
+  --line:#373E46;
+  --text:#EDEAE1;
+  --muted:#8B939C;
+  --amber:#F0A93A;
+  --amber-dk:#B87B1E;
+  --steel:#4A87A6;
+  --steel-dk:#2E5A72;
+  --green:#5C9E6F;
+  --red:#D4574A;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Thai',sans-serif;
+  -webkit-font-smoothing:antialiased;}
+h1,h2,h3,h4{margin:0;font-weight:800;letter-spacing:.04em;text-transform:uppercase;}
+button{font-family:inherit;cursor:pointer;}
+input,select{font-family:inherit;}
+
+/* ---- shell ---- */
+.app{max-width:1100px;margin:0 auto;padding-bottom:90px;}
+.topbar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:3px solid var(--amber);
+  padding:14px 16px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.brand{display:flex;flex-direction:column;line-height:1.15;}
+.brand .kicker{font-size:10px;letter-spacing:.18em;color:var(--amber);font-weight:700;text-transform:uppercase;}
+.brand h1{font-size:16px;color:var(--text);}
+.date-pill{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 10px;
+  color:var(--text);font-size:13px;font-family:var(--mono);}
+
+.tabs{display:flex;gap:2px;background:var(--surface);border-bottom:1px solid var(--line);overflow-x:auto;}
+.tab{flex:1;min-width:82px;text-align:center;padding:11px 4px;font-size:11px;font-weight:700;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap;}
+.tab.active{color:var(--amber);border-bottom-color:var(--amber);background:var(--surface2);}
+
+.view{padding:16px;display:none;}
+.view.active{display:block;}
+
+/* ---- kpi ---- */
+.kpi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:18px;}
+@media(min-width:640px){.kpi-grid{grid-template-columns:repeat(4,1fr);}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;
+  border-left:4px solid var(--steel);}
+.kpi.amber{border-left-color:var(--amber);}
+.kpi.green{border-left-color:var(--green);}
+.kpi.red{border-left-color:var(--red);}
+.kpi .label{font-size:10px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;font-weight:700;}
+.kpi .val{font-size:22px;font-weight:800;font-family:var(--mono);margin-top:3px;}
+.kpi .sub{font-size:11px;color:var(--muted);margin-top:2px;}
+
+section.block{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px;}
+section.block h3{font-size:12px;color:var(--muted);margin-bottom:10px;}
+
+/* ---- timeline strip (signature element) ---- */
+.emp-row{margin-bottom:16px;}
+.emp-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px;}
+.emp-head .name{font-weight:700;font-size:14px;}
+.emp-head .total{font-family:var(--mono);color:var(--amber);font-weight:700;font-size:14px;}
+.strip-wrap{position:relative;height:34px;background:repeating-linear-gradient(90deg,var(--surface2) 0,var(--surface2) 1px,transparent 1px,transparent calc(100%/14));
+  border:1px solid var(--line);border-radius:4px;overflow:hidden;}
+.seg{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:9px;
+  font-weight:700;color:#12151a;white-space:nowrap;overflow:hidden;border-right:1px solid rgba(0,0,0,.35);}
+.seg.JUMBO{background:var(--amber);}
+.seg.WORK{background:var(--steel);color:#eef4f8;}
+.seg.OT{background:repeating-linear-gradient(45deg,var(--steel-dk),var(--steel-dk) 6px,var(--amber-dk) 6px,var(--amber-dk) 12px);color:#fff;}
+.seg.BREAK{background:repeating-linear-gradient(45deg,#3a4048,#3a4048 4px,#2c3138 4px,#2c3138 8px);color:var(--muted);}
+.ticks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:2px;}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:8px 0 4px;}
+.legend span{display:inline-flex;align-items:center;gap:5px;}
+.legend i{width:12px;height:12px;border-radius:2px;display:inline-block;}
+
+/* ---- tables ---- */
+table{width:100%;border-collapse:collapse;font-size:12.5px;}
+th{text-align:left;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);
+  padding:6px 8px;border-bottom:1px solid var(--line);}
+td{padding:7px 8px;border-bottom:1px solid var(--surface2);font-family:var(--mono);}
+tr:last-child td{border-bottom:none;}
+.right{text-align:right;}
+.tag{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;text-transform:uppercase;}
+.tag.JUMBO{background:rgba(240,169,58,.18);color:var(--amber);}
+.tag.WORK{background:rgba(74,135,166,.22);color:#7fb8d9;}
+.tag.OT{background:rgba(212,87,74,.18);color:#e88a80;}
+.tag.BREAK{background:rgba(139,147,156,.15);color:var(--muted);}
+.tag.HOLIDAY{background:rgba(92,158,111,.18);color:var(--green);}
+
+/* ---- forms / buttons ---- */
+.field{margin-bottom:10px;}
+.field label{display:block;font-size:11px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em;}
+.field input,.field select{width:100%;background:var(--surface2);border:1px solid var(--line);color:var(--text);
+  padding:9px 10px;border-radius:6px;font-size:14px;}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.btn{border:none;border-radius:7px;padding:10px 14px;font-weight:700;font-size:13px;letter-spacing:.03em;}
+.btn-amber{background:var(--amber);color:#1a1400;}
+.btn-steel{background:var(--steel);color:#fff;}
+.btn-ghost{background:transparent;border:1px solid var(--line);color:var(--text);}
+.btn-danger{background:transparent;border:1px solid var(--red);color:var(--red);}
+.btn-block{width:100%;}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;}
+
+.bigbtn{padding:18px 8px;border-radius:10px;font-size:13px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.04em;border:none;display:flex;flex-direction:column;align-items:center;gap:4px;}
+.bigbtn .ic{font-size:20px;}
+.bigbtn:disabled{opacity:.3;}
+.bigbtn-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
+@media(min-width:520px){.bigbtn-grid{grid-template-columns:repeat(4,1fr);}}
+
+.status-strip{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+  margin-bottom:14px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;}
+.dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(92,158,111,.25);}
+.dot.off{background:var(--muted);}
+
+.quota-card{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;}
+.quota-card .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-size:12.5px;}
+.quota-card .name{font-weight:700;}
+.quota-card .hrs{font-family:var(--mono);color:var(--muted);}
+.quota-bar{height:7px;border-radius:4px;background:#181c20;overflow:hidden;}
+.quota-bar-fill{height:100%;background:var(--steel);border-radius:4px;transition:width .2s;}
+.quota-bar-fill.full{background:var(--amber);}
+.quota-note{font-size:10.5px;color:var(--muted);margin-top:5px;}
+
+.att-row{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;
+  display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+.att-row .name{font-weight:700;font-size:13px;min-width:80px;}
+.att-status-btns{display:flex;gap:6px;flex-wrap:wrap;}
+.att-btn{padding:7px 13px;border-radius:6px;font-size:11px;font-weight:700;border:1px solid var(--line);
+  background:var(--surface);color:var(--muted);}
+.att-btn.active-PRESENT{background:var(--green);color:#0d1a12;border-color:var(--green);}
+.att-btn.active-LATE{background:var(--amber);color:#1a1400;border-color:var(--amber);}
+.att-btn.active-LEAVE{background:var(--steel);color:#eef4f8;border-color:var(--steel);}
+.att-btn.active-ABSENT{background:var(--red);color:#fff;border-color:var(--red);}
+.att-note{flex:1;min-width:140px;background:var(--surface);border:1px solid var(--line);color:var(--text);
+  padding:6px 9px;border-radius:6px;font-size:12px;}
+
+.pill-select{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.pill{padding:6px 12px;border-radius:20px;font-size:12px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);}
+.pill.active{background:var(--amber);color:#1a1400;border-color:var(--amber);font-weight:700;}
+
+.notice{font-size:11.5px;color:var(--muted);background:var(--surface2);border-left:3px solid var(--steel);
+  padding:8px 10px;border-radius:4px;margin-top:10px;line-height:1.5;}
+.notice.warn{border-left-color:var(--red);}
+.emptystate{text-align:center;color:var(--muted);font-size:12.5px;padding:24px 10px;}
+::selection{background:var(--amber);color:#1a1400;}
+
+/* ---- modal + toast (replaces alert/confirm/prompt, which sandboxed previews block) ---- */
+.overlay{position:fixed;inset:0;background:rgba(10,12,14,.72);display:none;align-items:center;justify-content:center;z-index:100;padding:20px;}
+.overlay.show{display:flex;}
+.modal{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--amber);border-radius:10px;
+  padding:18px;max-width:340px;width:100%;}
+.modal p{font-size:13.5px;line-height:1.5;margin:0 0 14px;}
+.modal input{width:100%;background:var(--surface2);border:1px solid var(--line);color:var(--text);
+  padding:9px 10px;border-radius:6px;font-size:14px;margin-bottom:14px;}
+.modal .btn-row{justify-content:flex-end;}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--surface2);
+  border:1px solid var(--line);border-left:4px solid var(--green);color:var(--text);padding:11px 16px;border-radius:7px;
+  font-size:13px;z-index:110;opacity:0;transition:opacity .2s, transform .2s;pointer-events:none;max-width:90%;text-align:center;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.toast.err{border-left-color:var(--red);}
+
+#printArea{display:none;}
+@media print{
+  body *{visibility:hidden;}
+  #printArea, #printArea *{visibility:visible;}
+  #printArea{display:block;position:absolute;top:0;left:0;width:100%;padding:20px;background:#fff;color:#111;}
+  #printArea h2{color:#111;font-size:16px;margin-bottom:10px;}
+  #printArea table{width:100%;border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;}
+  #printArea th,#printArea td{border:1px solid #999;padding:5px 8px;text-align:left;}
+  #printArea th{background:#eee;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="kicker">Warehouse Ops · Time &amp; Payroll</div>
+      <h1>คลังวัตถุดิบ — เวลา/กิจกรรม/ค่าแรง</h1>
+    </div>
+    <input type="date" id="globalDate" class="date-pill">
+  </div>
+
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-view="dashboard">แดชบอร์ด</div>
+    <div class="tab" data-view="clock">ลงเวลา</div>
+    <div class="tab" data-view="attendance">การมาทำงาน</div>
+    <div class="tab" data-view="employees">พนักงาน</div>
+    <div class="tab" data-view="reports">รายงาน</div>
+    <div class="tab" data-view="settings">ตั้งค่า</div>
+  </div>
+
+  <!-- ============ DASHBOARD ============ -->
+  <div class="view active" id="view-dashboard">
+    <div class="kpi-grid" id="kpiGrid"></div>
+
+    <section class="block">
+      <h3>รายงานสำหรับผู้บริหาร</h3>
+      <div class="pill-select" id="execReportModePicker">
+        <div class="pill" data-mode="DAILY">รายวัน</div>
+        <div class="pill" data-mode="MONTHLY">รายเดือน</div>
+        <div class="pill" data-mode="INDIVIDUAL">รายบุคคล</div>
+      </div>
+      <div id="execReportControls"></div>
+      <table id="execReportTable"></table>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-steel" onclick="exportExcel('execReport')">⬇ ส่งออก Excel</button>
+        <button class="btn btn-ghost" onclick="exportPDF('execReport')">⬇ ส่งออก PDF</button>
+      </div>
+      <div class="notice">แสดงว่าพนักงานแต่ละคนทำอะไร วันไหน เป็นเงินเท่าไหร่ — เลือกมุมมองรายวัน/รายเดือน/รายบุคคลได้ด้านบน แล้วส่งออกเป็น PDF หรือ Excel เพื่อนำเสนอผู้บริหาร</div>
+    </section>
+
+    <section class="block">
+      <h3>Timeline พนักงานรายวัน</h3>
+      <div class="legend">
+        <span><i style="background:var(--amber)"></i>ผ่าจัมโบ้</span>
+        <span><i style="background:var(--steel)"></i>งานปกติ/รายชม.</span>
+        <span><i style="background:repeating-linear-gradient(45deg,var(--steel-dk),var(--steel-dk) 3px,var(--amber-dk) 3px,var(--amber-dk) 6px)"></i>OT</span>
+        <span><i style="background:repeating-linear-gradient(45deg,#3a4048,#3a4048 2px,#2c3138 2px,#2c3138 4px)"></i>พัก</span>
+      </div>
+      <div id="timelineList"></div>
+    </section>
+
+    <section class="block">
+      <h3>ต้นทุนแรงงานตามกิจกรรม (วันนี้)</h3>
+      <table id="costByActivityTable"></table>
+    </section>
+  </div>
+
+  <!-- ============ TIME CLOCK ============ -->
+  <div class="view" id="view-clock">
+    <div class="field"><label>เลือกพนักงาน (เลือกได้หลายคนพร้อมกัน)</label></div>
+    <div class="pill-select" id="empPicker"></div>
+    <div class="btn-row" style="margin:-4px 0 12px;">
+      <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" onclick="selectAllEmps()">เลือกทั้งหมด</button>
+      <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" onclick="clearEmpSelection()">ล้างการเลือก</button>
+    </div>
+
+    <div class="field">
+      <label>ประเภทวัน</label>
+      <select id="dayTypeSel">
+        <option value="NORMAL">วันปกติ</option>
+        <option value="HOLIDAY">วันหยุด</option>
+      </select>
+    </div>
+
+    <div id="quotaStatus"></div>
+
+    <section class="block">
+      <h3>เพิ่มกิจกรรม — <span id="clockEmpName">-</span></h3>
+      <div class="row2">
+        <div class="field"><label>ชื่อกิจกรรม</label>
+          <select id="manType" onchange="onActivityChange()"></select>
+        </div>
+        <div class="field" id="tonsField"><label>จำนวนตัน</label><input type="text" inputmode="decimal" id="manTons" placeholder="เช่น 8"></div>
+      </div>
+      <div class="field" id="timeCategoryField">
+        <label>ประเภทเวลา</label>
+        <select id="manTimeCategory">
+          <option value="AUTO">ปกติ (ระบบคำนวณ OT อัตโนมัติเมื่อครบ 8 ชม.)</option>
+          <option value="FORCE_OT">OT (บังคับคิดเป็น OT ทั้งช่วงเวลานี้)</option>
+        </select>
+      </div>
+      <div class="row2">
+        <div class="field"><label>เวลาเริ่ม</label>
+          <div style="display:flex;gap:6px;">
+            <select id="manStartH" style="flex:1"></select>
+            <select id="manStartM" style="flex:1"><option value="00">:00</option><option value="30">:30</option></select>
+          </div>
+        </div>
+        <div class="field"><label>เวลาสิ้นสุด</label>
+          <div style="display:flex;gap:6px;">
+            <select id="manEndH" style="flex:1"></select>
+            <select id="manEndM" style="flex:1"><option value="00">:00</option><option value="30">:30</option></select>
+          </div>
+        </div>
+      </div>
+      <div class="btn-row" style="margin-bottom:10px;">
+        <button class="btn btn-ghost" onclick="fillNow('manStart')">เวลาเริ่ม = ตอนนี้</button>
+        <button class="btn btn-ghost" onclick="fillNow('manEnd')">เวลาสิ้นสุด = ตอนนี้</button>
+      </div>
+      <button class="btn btn-amber btn-block" onclick="addManualSegment()">+ เพิ่มกิจกรรมนี้ให้พนักงานที่เลือก</button>
+      <div class="notice">หัวหน้างานเป็นผู้เลือกพนักงาน (เลือกได้หลายคน) เลือกชื่อกิจกรรม เวลา (หน่วย 30 นาที) และประเภทเวลาด้วยตนเอง — รายการจะถูกเพิ่มให้พนักงานทุกคนที่เลือกไว้พร้อมกัน รายชื่อกิจกรรมแก้ไข/เพิ่มได้ที่แท็บ "ตั้งค่า"</div>
+    </section>
+
+    <section class="block">
+      <h3>รายการเวลาวันนี้ — <span id="clockEmpName2">-</span></h3>
+      <table id="segTable"></table>
+    </section>
+  </div>
+
+  <!-- ============ ATTENDANCE ============ -->
+  <div class="view" id="view-attendance">
+    <section class="block">
+      <h3>บันทึกการมาทำงาน — <span id="attDateLabel"></span></h3>
+      <div id="attDailyList"></div>
+      <div class="notice">แตะเลือกสถานะของแต่ละคนสำหรับวันที่เลือกไว้ด้านบนของแอป แตะซ้ำที่สถานะเดิมเพื่อยกเลิกการบันทึก ใส่หมายเหตุ (เช่น เหตุผลการลา) ได้ในช่องข้อความ</div>
+    </section>
+
+    <section class="block">
+      <h3>สถิติการมาทำงานรายเดือน</h3>
+      <div class="field" style="max-width:220px;"><label>เดือน</label><input type="month" id="attMonthInput"></div>
+      <table id="attMonthlyTable"></table>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-steel" onclick="exportExcel('attendance')">⬇ ส่งออก Excel</button>
+        <button class="btn btn-ghost" onclick="exportPDF('attendance')">⬇ ส่งออก PDF</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ EMPLOYEES ============ -->
+  <div class="view" id="view-employees">
+    <section class="block">
+      <h3>เพิ่มพนักงานใหม่</h3>
+      <div class="row2">
+        <div class="field"><label>รหัสพนักงาน</label><input id="newEmpId" placeholder="EMP004"></div>
+        <div class="field"><label>ชื่อที่ใช้เรียก</label><input id="newEmpName" placeholder="เช่น สมหมาย"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>ตำแหน่ง</label><input id="newEmpPos" placeholder="พนักงานคลัง"></div>
+        <div class="field"><label>แผนก</label><input id="newEmpDept" placeholder="วัตถุดิบ" value="วัตถุดิบ"></div>
+      </div>
+      <button class="btn btn-amber btn-block" onclick="addEmployee()">+ เพิ่มพนักงาน</button>
+    </section>
+    <section class="block">
+      <h3>รายชื่อพนักงาน (<span id="empCount">0</span> คน)</h3>
+      <table id="empTable"></table>
+    </section>
+  </div>
+
+  <!-- ============ REPORTS ============ -->
+  <div class="view" id="view-reports">
+    <section class="block" id="activitySummaryBlock">
+      <h3>สรุปกิจกรรม-ค่าแรง คลังวัตถุดิบ — <span id="activitySummaryDateLabel"></span></h3>
+      <div class="notice" id="activitySummaryMeta"></div>
+      <table id="activitySummaryTable"></table>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-steel" onclick="exportExcel('activitySummary')">⬇ ส่งออก Excel</button>
+        <button class="btn btn-ghost" onclick="exportPDF('activitySummary')">⬇ ส่งออก PDF</button>
+      </div>
+    </section>
+
+    <section class="block">
+      <h3>สรุปค่าแรงรายวัน — <span id="reportDateLabel"></span></h3>
+      <table id="dailyReportTable"></table>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-steel" onclick="exportExcel('daily')">⬇ ส่งออก Excel</button>
+        <button class="btn btn-ghost" onclick="exportPDF('daily')">⬇ ส่งออก PDF</button>
+      </div>
+    </section>
+    <section class="block">
+      <h3>รายละเอียดการคำนวณ (ตรวจสอบย้อนกลับได้)</h3>
+      <div class="pill-select" id="traceEmpPicker"></div>
+      <table id="traceTable"></table>
+      <div class="notice">เลือกได้หลายคนพร้อมกัน — ระบบไม่ยอมให้เพิ่มเวลาที่ซ้อนทับกันของพนักงานคนเดียวกัน (ตรวจตอนเพิ่มรายการในหน้า "ลงเวลา")</div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-steel" onclick="exportExcel('trace')">⬇ ส่งออก Excel</button>
+        <button class="btn btn-ghost" onclick="exportPDF('trace')">⬇ ส่งออก PDF</button>
+      </div>
+    </section>
+    <section class="block">
+      <h3>สรุปรายเดือน — เดือนของวันที่เลือก</h3>
+      <table id="monthlyTable"></table>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-steel" onclick="exportExcel('monthly')">⬇ ส่งออก Excel</button>
+        <button class="btn btn-ghost" onclick="exportPDF('monthly')">⬇ ส่งออก PDF</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="printArea"></div>
+
+  <!-- ============ SETTINGS ============ -->
+  <div class="view" id="view-settings">
+    <section class="block">
+      <h3>อัตราค่าแรง (Rate Configuration)</h3>
+      <div class="row2">
+        <div class="field"><label>ปกติ — รายชั่วโมง (บาท)</label><input type="number" id="rNormalHour" step="0.001"></div>
+        <div class="field"><label>ปกติ — OT (บาท/ชม.)</label><input type="number" id="rNormalOT" step="0.001"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>วันหยุด — รายชั่วโมง (บาท)</label><input type="number" id="rHolidayHour" step="0.001"></div>
+        <div class="field"><label>วันหยุด — OT (บาท/ชม.)</label><input type="number" id="rHolidayOT" step="0.001"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>ผ่าจัมโบ้ วันปกติ (บาท/ตัน)</label><input type="number" id="rJumboNormal" step="0.01"></div>
+        <div class="field"><label>ผ่าจัมโบ้ วันหยุด (บาท/ตัน)</label><input type="number" id="rJumboHoliday" step="0.01"></div>
+      </div>
+      <button class="btn btn-amber" onclick="saveRates()">บันทึกอัตรา</button>
+      <div class="notice">อัตรานี้ใช้กับข้อมูลใหม่ทั้งหมดทันที (เวอร์ชันนี้เก็บเป็นอัตราปัจจุบันค่าเดียว ยังไม่มีประวัติอัตราแยกตามวันที่ย้อนหลัง)</div>
+    </section>
+
+    <section class="block">
+      <h3>รายการกิจกรรม (Dropdown List ในหน้าลงเวลา)</h3>
+      <div class="row2">
+        <div class="field"><label>ชื่อกิจกรรม</label><input id="newActName" placeholder="เช่น ตรวจนับสต็อก"></div>
+        <div class="field"><label>ประเภทการคำนวณ</label>
+          <select id="newActCategory">
+            <option value="WORK">รายชั่วโมง (งานปกติ)</option>
+            <option value="JUMBO">รายตัน (ผ่าจัมโบ้)</option>
+            <option value="BREAK">พัก (ไม่คิดเงิน)</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-amber btn-block" onclick="addActivityType()">+ เพิ่มกิจกรรมในรายการ</button>
+      <table id="activityTypeTable" style="margin-top:12px;"></table>
+      <div class="notice">"ประเภทการคำนวณ" กำหนดว่ากิจกรรมนี้จะถูกคิดเงินแบบรายชั่วโมง รายตัน หรือไม่คิดเงิน — ส่วน OT คำนวณอัตโนมัติจากโควตา 8 ชม. เสมอ ไม่ต้องสร้างกิจกรรมแยกสำหรับ OT</div>
+    </section>
+
+    <section class="block">
+      <h3>Configuration ตามที่ยืนยันแล้ว</h3>
+      <table>
+        <tr><td>jumbo_cutting_counts_toward_normal_hours</td><td class="right" style="color:var(--green)">TRUE</td></tr>
+        <tr><td>time_rounding_unit</td><td class="right">30 นาที</td></tr>
+        <tr><td>ot_requires_approval_before_payroll</td><td class="right" style="color:var(--red)">FALSE (จ่ายทันที)</td></tr>
+      </table>
+    </section>
+
+    <section class="block">
+      <h3>ข้อมูล</h3>
+      <div class="btn-row">
+        <button class="btn btn-ghost" onclick="exportData()">ส่งออกข้อมูล (JSON)</button>
+        <button class="btn btn-danger" onclick="resetDemo()">รีเซ็ตเป็นข้อมูลตัวอย่าง</button>
+      </div>
+      <div class="notice warn">
+        ระบบนี้เก็บข้อมูลไว้ใน localStorage ของเบราว์เซอร์เครื่องนี้/โดเมนนี้เท่านั้น เหมาะเป็นต้นแบบสำหรับ Supervisor คนเดียวใช้งานบนอุปกรณ์เดียว
+        หากต้องการให้หลายคนบันทึกพร้อมกันและเห็นข้อมูลร่วมกัน (Admin/Manager/Supervisor/Employee ตาม Role จริง) ต้องต่อกับฐานข้อมูลกลาง/Backend ในขั้นถัดไป — เหมือนที่เคยทำระบบอบรมด้วย Google Sheet ไว้ก่อนหน้านี้
+      </div>
+    </section>
+  </div>
+
+</div>
+
+<div class="overlay" id="modalOverlay">
+  <div class="modal" id="modalBox"></div>
+</div>
+<div class="toast" id="toastEl"></div>
+
+<script>
+window.addEventListener('error', function(e){
+  console.warn('Handled error (app kept running):', e.message);
+  try{ showToast('เกิดข้อผิดพลาดเล็กน้อย ระบบทำงานต่อได้ตามปกติ', true); }catch(_){}
+  e.preventDefault();
+  return true;
+});
+
+/* ============================================================
+   UI PRIMITIVES — replace alert/confirm/prompt (blocked in sandboxed previews)
+============================================================ */
+function showToast(msg, isErr){
+  const t = document.getElementById('toastEl');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr?' err':'');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=>t.classList.remove('show'), 2600);
+}
+function closeModal(){ document.getElementById('modalOverlay').classList.remove('show'); }
+function showConfirm(message, onYes){
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `<p>${message}</p><div class="btn-row"><button class="btn btn-ghost" id="mCancel">ยกเลิก</button>
+    <button class="btn btn-danger" id="mOK">ยืนยัน</button></div>`;
+  document.getElementById('modalOverlay').classList.add('show');
+  document.getElementById('mCancel').onclick = closeModal;
+  document.getElementById('mOK').onclick = ()=>{ closeModal(); onYes(); };
+}
+function showPrompt(message, defaultVal, onSubmit){
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `<p>${message}</p><input type="text" inputmode="decimal" id="mInput" value="${defaultVal!=null?defaultVal:''}">
+    <div class="btn-row"><button class="btn btn-ghost" id="mCancel">ยกเลิก</button>
+    <button class="btn btn-amber" id="mOK">ตกลง</button></div>`;
+  document.getElementById('modalOverlay').classList.add('show');
+  const input = document.getElementById('mInput');
+  input.focus();
+  document.getElementById('mCancel').onclick = closeModal;
+  const submit = ()=>{ const v = parseFloat(input.value)||0; closeModal(); onSubmit(v); };
+  document.getElementById('mOK').onclick = submit;
+  input.onkeydown = e=>{ if(e.key==='Enter') submit(); };
+}
+
+/* ============================================================
+   DATA LAYER
+============================================================ */
+const STORE_KEY = 'wh_payroll_v1';
+
+function seedData(){
+  return {
+    rates: { normalHour:53.125, normalOT:68.95, holidayHour:91.93, holidayOT:137.89, jumboNormal:20, jumboHoliday:40 },
+    activityTypes: [
+      {id:'AT1', name:'ผ่าจัมโบ้', category:'JUMBO'},
+      {id:'AT2', name:'รับวัตถุดิบเข้าคลัง', category:'WORK'},
+      {id:'AT3', name:'เบิก-จ่ายวัตถุดิบ', category:'WORK'},
+      {id:'AT4', name:'ตรวจนับสต็อก', category:'WORK'},
+      {id:'AT5', name:'จัดเรียง/ทำความสะอาดคลัง', category:'WORK'},
+      {id:'AT6', name:'พัก', category:'BREAK'}
+    ],
+    employees: [
+      {id:'EMP001', name:'สมชาย', pos:'พนักงานคลัง', dept:'วัตถุดิบ'},
+      {id:'EMP002', name:'สมหญิง', pos:'พนักงานคลัง', dept:'วัตถุดิบ'},
+      {id:'EMP003', name:'วิชัย', pos:'พนักงานคลัง', dept:'วัตถุดิบ'}
+    ],
+    days: {
+      '2026-08-21': {
+        dayType: {EMP001:'NORMAL', EMP002:'NORMAL', EMP003:'HOLIDAY'},
+        segments: {
+          EMP001: [
+            {type:'JUMBO', activityName:'ผ่าจัมโบ้', start:'08:00', end:'09:00', tons:8},
+            {type:'WORK',  activityName:'เบิก-จ่ายวัตถุดิบ', start:'09:00', end:'12:00'},
+            {type:'BREAK', activityName:'พัก', start:'12:00', end:'13:00'},
+            {type:'WORK',  activityName:'เบิก-จ่ายวัตถุดิบ', start:'13:00', end:'17:00'},
+            {type:'BREAK', activityName:'พัก', start:'17:00', end:'17:30'},
+            {type:'WORK',  activityName:'เบิก-จ่ายวัตถุดิบ', start:'17:30', end:'18:30'}
+          ],
+          EMP002: [
+            {type:'JUMBO', activityName:'ผ่าจัมโบ้', start:'08:00', end:'10:30', tons:20},
+            {type:'WORK',  activityName:'รับวัตถุดิบเข้าคลัง', start:'10:30', end:'12:00'},
+            {type:'BREAK', activityName:'พัก', start:'12:00', end:'13:00'},
+            {type:'WORK',  activityName:'รับวัตถุดิบเข้าคลัง', start:'13:00', end:'17:00'},
+            {type:'BREAK', activityName:'พัก', start:'17:00', end:'17:30'},
+            {type:'WORK',  activityName:'รับวัตถุดิบเข้าคลัง', start:'17:30', end:'19:00'}
+          ],
+          EMP003: [
+            {type:'JUMBO', activityName:'ผ่าจัมโบ้', start:'08:00', end:'10:00', tons:15},
+            {type:'WORK',  activityName:'ตรวจนับสต็อก', start:'10:00', end:'17:00'},
+            {type:'BREAK', activityName:'พัก', start:'12:00', end:'13:00'},
+            {type:'BREAK', activityName:'พัก', start:'17:00', end:'17:30'},
+            {type:'WORK',  activityName:'ตรวจนับสต็อก', start:'17:30', end:'18:30'}
+          ]
+        }
+      }
+    },
+    attendance: {
+      '2026-08-21': {
+        EMP001: {status:'PRESENT', note:''},
+        EMP002: {status:'PRESENT', note:''},
+        EMP003: {status:'PRESENT', note:''}
+      }
+    }
+  };
+}
+
+function load(){
+  let raw = localStorage.getItem(STORE_KEY);
+  let db;
+  if(!raw){ db = seedData(); localStorage.setItem(STORE_KEY, JSON.stringify(db)); return db; }
+  try{ db = JSON.parse(raw); }catch(e){ db = seedData(); localStorage.setItem(STORE_KEY, JSON.stringify(db)); return db; }
+  if(!db.activityTypes) db.activityTypes = seedData().activityTypes; // migrate older saved data
+  if(!db.attendance) db.attendance = {}; // migrate older saved data
+  return db;
+}
+function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(DB)); }
+let DB = load();
+
+function resetDemo(){
+  showConfirm('รีเซ็ตข้อมูลทั้งหมดกลับเป็นตัวอย่างเริ่มต้น? การกระทำนี้ลบข้อมูลที่บันทึกไว้ทั้งหมด', ()=>{
+    DB = seedData(); save(); renderAll(); showToast('รีเซ็ตข้อมูลแล้ว');
+  });
+}
+function exportData(){
+  const blob = new Blob([JSON.stringify(DB,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'warehouse-payroll-data.json';
+  a.click();
+}
+
+/* ---- Activity Types (dropdown list, managed from Settings) ---- */
+function addActivityType(){
+  const name = document.getElementById('newActName').value.trim();
+  const category = document.getElementById('newActCategory').value;
+  if(!name){ showToast('กรอกชื่อกิจกรรม', true); return; }
+  const id = 'AT'+Date.now();
+  DB.activityTypes.push({id, name, category});
+  save();
+  document.getElementById('newActName').value='';
+  renderAll(); showToast('เพิ่มกิจกรรมในรายการแล้ว');
+}
+function deleteActivityType(id){
+  showConfirm('ลบกิจกรรมนี้ออกจากรายการ? (รายการเวลาที่บันทึกไปแล้วจะไม่หายไป)', ()=>{
+    DB.activityTypes = DB.activityTypes.filter(a=>a.id!==id);
+    save(); renderAll(); showToast('ลบแล้ว');
+  });
+}
+
+/* ---- Export: Excel (.xls via HTML-table trick, opens natively in Excel, no external library needed) ---- */
+function exportExcel(kind){
+  const data = exportCache[kind];
+  if(!data || !data.rows.length){ showToast('ไม่มีข้อมูลให้ส่งออก', true); return; }
+  const subtitleRow = data.subtitle ? `<tr><td colspan="${data.headers.length}" style="padding:6px;font-weight:bold;">${data.subtitle}</td></tr>` : '';
+  const headerRow = '<tr>'+data.headers.map(h=>`<th style="background:#F0A93A;color:#111;padding:6px;border:1px solid #999;">${h}</th>`).join('')+'</tr>';
+  const bodyRows = data.rows.map(r=>'<tr>'+r.map(c=>`<td style="padding:6px;border:1px solid #ccc;">${c}</td>`).join('')+'</tr>').join('');
+  const totalRow = data.total!=null ? `<tr><td colspan="${data.headers.length-1}" style="padding:6px;font-weight:bold;text-align:right;">รวม</td><td style="padding:6px;font-weight:bold;">${data.total}</td></tr>` : '';
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+  <head><meta charset="UTF-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>
+  <x:Name>${data.title}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head>
+  <body><table><tr><td colspan="${data.headers.length}" style="padding:6px;font-weight:bold;font-size:14px;">${data.title}</td></tr>${subtitleRow}${headerRow}${bodyRows}${totalRow}</table></body></html>`;
+  const blob = new Blob(['\ufeff'+html], {type:'application/vnd.ms-excel;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = data.title.replace(/\s+/g,'_')+'.xls';
+  a.click();
+  showToast('ดาวน์โหลดไฟล์ Excel แล้ว');
+}
+
+/* ---- Export: PDF (uses the browser's native print-to-PDF, no external library needed) ---- */
+function exportPDF(kind){
+  const data = exportCache[kind];
+  if(!data || !data.rows.length){ showToast('ไม่มีข้อมูลให้ส่งออก', true); return; }
+  const headerRow = '<tr>'+data.headers.map(h=>`<th>${h}</th>`).join('')+'</tr>';
+  const bodyRows = data.rows.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+  const totalRow = data.total!=null ? `<tr><td colspan="${data.headers.length-1}" style="text-align:right;font-weight:bold;">รวม</td><td style="font-weight:bold;">${data.total}</td></tr>` : '';
+  document.getElementById('printArea').innerHTML = `<h2>${data.title}</h2>${data.subtitle?`<p style="margin:0 0 10px;font-size:13px;">${data.subtitle}</p>`:''}<table>${headerRow}${bodyRows}${totalRow}</table>`;
+  try{
+    window.print();
+  }catch(err){
+    showToast('เปิดหน้าต่างพิมพ์ไม่ได้ในตัวอย่างนี้ — เปิดไฟล์นี้ในเบราว์เซอร์ตามปกติแล้วลองอีกครั้ง', true);
+  }
+}
+
+/* ============================================================
+   CALCULATION ENGINE  (section 28 ของสเปค)
+   Rules confirmed:
+   - jumbo_cutting_counts_toward_normal_hours = TRUE
+   - time_rounding_unit = 30 minutes
+   - OT ไม่ต้องรออนุมัติ คำนวณจ่ายทันที
+============================================================ */
+function toMinutes(hhmm){ const [h,m] = hhmm.split(':').map(Number); return h*60+m; }
+function roundToNearest30(mins){ return Math.round(mins/30)*30; }
+function fmtHHMM(mins){ mins = ((mins%1440)+1440)%1440; const h=Math.floor(mins/60), m=mins%60; return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
+function fmtBaht(n){ return n.toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+// calculate_working_hours + calculate_normal_hours + calculate_overtime + calculate_jumbo_pay combined per employee/day
+function calculateDailyPayroll(empId, dateKey){
+  const day = DB.days[dateKey];
+  if(!day) return null;
+  const dayType = (day.dayType && day.dayType[empId]) || 'NORMAL';
+  const rawSegs = (day.segments && day.segments[empId]) || [];
+  if(rawSegs.length===0) return null;
+
+  // 1. round + sort (skip segments still open — no end time yet, e.g. mid-shift)
+  const segs = rawSegs.filter(s=>s.start && s.end).map(s=>({
+    type:s.type,
+    activityName: s.activityName || segTypeLabel(s.type),
+    startMin: roundToNearest30(toMinutes(s.start)),
+    endMin: roundToNearest30(toMinutes(s.end)),
+    tons: s.tons||0,
+    timeCategory: s.timeCategory || 'AUTO' // AUTO = engine splits normal/OT by 8h quota; FORCE_OT = whole segment paid at OT rate
+  })).filter(s=>s.endMin>s.startMin).sort((a,b)=>a.startMin-b.startMin);
+
+  const r = DB.rates;
+  const hourlyRate = dayType==='HOLIDAY' ? r.holidayHour : r.normalHour;
+  const otRate      = dayType==='HOLIDAY' ? r.holidayOT   : r.normalOT;
+  const jumboRate    = dayType==='HOLIDAY' ? r.jumboHoliday : r.jumboNormal;
+
+  let quotaUsed = 0; // hours counted toward the 8-hour cap (JUMBO counts, per config = TRUE)
+  const lines = [];
+  let totalPay=0, totalNormalHrs=0, totalOTHrs=0, totalBreakHrs=0, totalTons=0, totalJumboPay=0, totalHourlyPay=0, totalOTPay=0;
+
+  for(const s of segs){
+    const durHrs = (s.endMin - s.startMin)/60;
+    if(s.type==='BREAK'){
+      totalBreakHrs += durHrs;
+      lines.push({start:s.startMin,end:s.endMin,type:'BREAK',detail:s.activityName,activityName:s.activityName,qty:durHrs.toFixed(2)+' ชม.',rate:'-',pay:0,rawQty:durHrs,rawRate:0,unit:'ชม.'});
+      continue;
+    }
+    if(s.type==='JUMBO'){
+      quotaUsed += durHrs; // counts toward 8h quota
+      const pay = s.tons * jumboRate;
+      totalPay += pay; totalJumboPay += pay; totalTons += s.tons;
+      lines.push({start:s.startMin,end:s.endMin,type:'JUMBO',detail:s.activityName,activityName:s.activityName,qty:s.tons+' ตัน',rate:jumboRate.toFixed(2)+'/ตัน',pay,rawQty:s.tons,rawRate:jumboRate,unit:'ตัน'});
+      continue;
+    }
+    if(s.type==='WORK'){
+      if(s.timeCategory==='FORCE_OT'){
+        // supervisor manually declared this whole block as OT — doesn't draw from the 8h quota
+        const pay = durHrs*otRate;
+        totalPay+=pay; totalOTPay+=pay; totalOTHrs+=durHrs;
+        lines.push({start:s.startMin,end:s.endMin,type:'OT',activityName:s.activityName,
+          detail:s.activityName + (dayType==='HOLIDAY'?' (OT วันหยุด · กำหนดเอง)':' (OT · กำหนดเอง)'), qty:durHrs.toFixed(2)+' ชม.', rate:otRate.toFixed(2)+'/ชม.', pay, rawQty:durHrs, rawRate:otRate, unit:'ชม.'});
+        continue;
+      }
+      const remainingQuota = Math.max(0, 8 - quotaUsed);
+      const normalPortion = Math.min(durHrs, remainingQuota);
+      const otPortion = durHrs - normalPortion;
+      quotaUsed += normalPortion;
+      if(normalPortion>0){
+        const pay = normalPortion*hourlyRate;
+        totalPay+=pay; totalHourlyPay+=pay; totalNormalHrs+=normalPortion;
+        lines.push({start:s.startMin,end: s.startMin+Math.round(normalPortion*60),type: dayType==='HOLIDAY'?'HOLIDAY':'WORK',activityName:s.activityName,
+          detail: s.activityName + (dayType==='HOLIDAY'?' (วันหยุด)':''), qty:normalPortion.toFixed(2)+' ชม.', rate:hourlyRate.toFixed(3)+'/ชม.', pay, rawQty:normalPortion, rawRate:hourlyRate, unit:'ชม.'});
+      }
+      if(otPortion>0){
+        const pay = otPortion*otRate;
+        totalPay+=pay; totalOTPay+=pay; totalOTHrs+=otPortion;
+        lines.push({start:s.startMin+Math.round(normalPortion*60),end:s.endMin,type:'OT',activityName:s.activityName,
+          detail:s.activityName + (dayType==='HOLIDAY'?' (OT วันหยุด)':' (OT)'), qty:otPortion.toFixed(2)+' ชม.', rate:otRate.toFixed(2)+'/ชม.', pay, rawQty:otPortion, rawRate:otRate, unit:'ชม.'});
+      }
+      continue;
+    }
+  }
+
+  return {
+    empId, dateKey, dayType, segs, lines,
+    totalPay, totalNormalHrs, totalOTHrs, totalBreakHrs, totalTons,
+    totalJumboPay, totalHourlyPay, totalOTPay,
+    quotaUsedHrs: Math.min(quotaUsed, 8),
+    clockIn: segs.length? segs[0].startMin : null,
+    clockOut: segs.length? segs[segs.length-1].endMin : null
+  };
+}
+
+function calculateDayForAllEmployees(dateKey){
+  const day = DB.days[dateKey];
+  if(!day) return [];
+  const empIds = Object.keys(day.segments||{});
+  return empIds.map(id=>calculateDailyPayroll(id, dateKey)).filter(Boolean);
+}
+
+/* ---- Activity Summary (groups every employee's paid lines by activity+time for the day) ---- */
+function activityCategoryLabel(lineType, dayType){
+  if(lineType==='JUMBO') return 'รายตัน';
+  if(lineType==='OT') return dayType==='HOLIDAY' ? 'OT วันหยุด' : 'OT';
+  return dayType==='HOLIDAY' ? 'วันหยุด' : 'ปกติ';
+}
+function calculateActivitySummary(dateKey){
+  const results = calculateDayForAllEmployees(dateKey);
+  const groups = {};
+  results.forEach(r=>{
+    r.lines.forEach(l=>{
+      if(l.type==='BREAK') return; // unpaid, not part of the wage summary
+      const category = activityCategoryLabel(l.type, r.dayType);
+      const key = category+'|'+l.activityName+'|'+l.start+'|'+l.end+'|'+l.rawRate;
+      if(!groups[key]) groups[key] = {category, activityName:l.activityName, unit:l.unit, rate:l.rawRate, qty:0, pay:0, start:l.start, end:l.end};
+      groups[key].qty += l.rawQty;
+      groups[key].pay += l.pay;
+    });
+  });
+  return Object.values(groups).sort((a,b)=> a.start-b.start || a.category.localeCompare(b.category));
+}
+function formatThaiDate(dateKey){
+  if(!dateKey) return '';
+  const [y,m,d] = dateKey.split('-').map(Number);
+  return `${d}/${m}/${y+543}`;
+}
+
+/* ============================================================
+   UI STATE
+============================================================ */
+let selectedClockEmps = [];
+let execReportMode = 'DAILY';
+let execReportMonth = null;
+let execReportEmp = null;
+
+/* ---- Executive report (Dashboard page): daily / monthly / per-employee views of what was done, when, and for how much ---- */
+function computeExecReport(){
+  if(!execReportMonth) execReportMonth = todayKey().slice(0,7);
+  if(!execReportEmp && DB.employees.length) execReportEmp = DB.employees[0].id;
+
+  if(execReportMode==='DAILY'){
+    const dateKey = todayKey();
+    const results = calculateDayForAllEmployees(dateKey);
+    const rows = [];
+    results.forEach(r=>{
+      r.lines.forEach(l=>{
+        if(l.type==='BREAK') return;
+        rows.push([formatThaiDate(dateKey), empName(r.empId), l.detail, l.qty, l.pay? l.pay.toFixed(2) : '0.00']);
+      });
+    });
+    const total = results.reduce((a,r)=>a+r.totalPay,0);
+    return {
+      title: 'รายงานผู้บริหาร (รายวัน) — วันที่ '+formatThaiDate(dateKey),
+      subtitle: results.length ? `จำนวน ${results.length} คน — ${results.map((r,i)=>(i+1)+'.'+empName(r.empId)).join('  ')}` : '',
+      headers: ['วันที่','พนักงาน','กิจกรรม','จำนวน','เงิน(บาท)'],
+      rows, total: fmtBaht(total)
+    };
+  }
+  if(execReportMode==='MONTHLY'){
+    const month = execReportMonth;
+    const monthDates = Object.keys(DB.days).filter(k=>k.startsWith(month)).sort();
+    const rows = []; let total=0;
+    monthDates.forEach(dk=>{
+      calculateDayForAllEmployees(dk).forEach(r=>{
+        const activities = [...new Set(r.lines.filter(l=>l.type!=='BREAK').map(l=>l.detail))].join(', ') || '-';
+        rows.push([formatThaiDate(dk), empName(r.empId), activities, r.totalPay.toFixed(2)]);
+        total += r.totalPay;
+      });
+    });
+    return {
+      title: 'รายงานผู้บริหาร (รายเดือน) — เดือน '+month,
+      subtitle: `จำนวนวันที่มีข้อมูล: ${monthDates.length} วัน`,
+      headers: ['วันที่','พนักงาน','กิจกรรมที่ทำ','เงิน(บาท)'],
+      rows, total: fmtBaht(total)
+    };
+  }
+  // INDIVIDUAL
+  const empId = execReportEmp;
+  const month = execReportMonth;
+  const monthDates = Object.keys(DB.days).filter(k=>k.startsWith(month)).sort();
+  const rows = []; let total=0;
+  monthDates.forEach(dk=>{
+    const r = calculateDailyPayroll(empId, dk);
+    if(!r) return;
+    const activities = [...new Set(r.lines.filter(l=>l.type!=='BREAK').map(l=>l.detail))].join(', ') || '-';
+    rows.push([formatThaiDate(dk), activities, r.totalNormalHrs.toFixed(2), r.totalOTHrs.toFixed(2), r.totalTons.toFixed(1), r.totalPay.toFixed(2)]);
+    total += r.totalPay;
+  });
+  return {
+    title: `รายงานผู้บริหาร (รายบุคคล) — ${empName(empId)} เดือน ${month}`,
+    subtitle: `จำนวนวันทำงานในเดือนนี้: ${rows.length} วัน`,
+    headers: ['วันที่','กิจกรรมที่ทำ','ปกติ(ชม.)','OT(ชม.)','ตัน','เงิน(บาท)'],
+    rows, total: fmtBaht(total)
+  };
+}
+function renderExecReport(){
+  const picker = document.getElementById('execReportModePicker');
+  picker.querySelectorAll('.pill').forEach(p=>{
+    p.classList.toggle('active', p.dataset.mode===execReportMode);
+    p.onclick = ()=>{ execReportMode = p.dataset.mode; renderExecReport(); };
+  });
+
+  if(!execReportMonth) execReportMonth = todayKey().slice(0,7);
+  if(!execReportEmp && DB.employees.length) execReportEmp = DB.employees[0].id;
+
+  const controls = document.getElementById('execReportControls');
+  let controlsHtml = '';
+  if(execReportMode!=='DAILY'){
+    controlsHtml += `<div class="field" style="max-width:220px;"><label>เดือน</label><input type="month" id="execReportMonthInput" value="${execReportMonth}"></div>`;
+  }
+  if(execReportMode==='INDIVIDUAL'){
+    controlsHtml += `<div class="field" style="max-width:260px;"><label>พนักงาน</label><select id="execReportEmpSelect">${DB.employees.map(e=>`<option value="${e.id}" ${e.id===execReportEmp?'selected':''}>${e.name}</option>`).join('')}</select></div>`;
+  }
+  controls.innerHTML = controlsHtml ? `<div class="row2">${controlsHtml}</div>` : '';
+  const monthInput = document.getElementById('execReportMonthInput');
+  if(monthInput) monthInput.onchange = e=>{ execReportMonth = e.target.value || execReportMonth; renderExecReport(); };
+  const empSelect = document.getElementById('execReportEmpSelect');
+  if(empSelect) empSelect.onchange = e=>{ execReportEmp = e.target.value; renderExecReport(); };
+
+  const data = computeExecReport();
+  const lastCol = data.headers.length-1;
+  document.getElementById('execReportTable').innerHTML = data.rows.length ? `
+    <tr>${data.headers.map(h=>`<th${h.includes('เงิน')||h.includes('ชม.')||h==='ตัน'||h==='จำนวน'?' class="right"':''}>${h}</th>`).join('')}</tr>
+    ${data.rows.map(r=>`<tr>${r.map((c,i)=> i===lastCol ? `<td class="right"><b>${fmtBaht(parseFloat(c)||0)}</b></td>` : (typeof c==='string' && /^\d+(\.\d+)?$/.test(c) ? `<td class="right">${c}</td>` : `<td>${c}</td>`)).join('')}</tr>`).join('')}
+    <tr><td colspan="${lastCol}" class="right"><b>รวม</b></td><td class="right"><b>${data.total}</b></td></tr>
+  ` : '<tr><td class="emptystate" colspan="6">ไม่มีข้อมูลสำหรับมุมมองนี้</td></tr>';
+
+  exportCache.execReport = data;
+}
+
+
+function empName(id){ const e = DB.employees.find(x=>x.id===id); return e? e.name : id; }
+function todayKey(){ const d = document.getElementById('globalDate').value; return d; }
+
+function initDate(){
+  const dEl = document.getElementById('globalDate');
+  const keys = Object.keys(DB.days);
+  dEl.value = keys.length ? keys.sort().reverse()[0] : new Date().toISOString().slice(0,10);
+  dEl.addEventListener('change', renderAll);
+}
+
+/* ---- tabs ---- */
+document.getElementById('tabs').addEventListener('click', e=>{
+  const t = e.target.closest('.tab'); if(!t) return;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('view-'+t.dataset.view).classList.add('active');
+  renderAll();
+});
+
+/* ============================================================
+   RENDER: DASHBOARD
+============================================================ */
+function renderDashboard(){
+  const dateKey = todayKey();
+  const results = calculateDayForAllEmployees(dateKey);
+
+  renderExecReport();
+
+  const present = results.length;
+  const normalHrs = results.reduce((a,r)=>a+r.totalNormalHrs,0);
+  const otHrs = results.reduce((a,r)=>a+r.totalOTHrs,0);
+  const tons = results.reduce((a,r)=>a+r.totalTons,0);
+  const totalPay = results.reduce((a,r)=>a+r.totalPay,0);
+
+  const kpis = [
+    {label:'พนักงานมาทำงาน', val: present+' คน', cls:'amber'},
+    {label:'ชั่วโมงปกติรวม', val: normalHrs.toFixed(1)+' ชม.', cls:''},
+    {label:'ชั่วโมง OT รวม', val: otHrs.toFixed(1)+' ชม.', cls: otHrs>0?'red':''},
+    {label:'ผ่าจัมโบ้รวม', val: tons.toFixed(1)+' ตัน', cls:''},
+    {label:'ค่าแรงรวมวันนี้', val: fmtBaht(totalPay)+' ฿', cls:'green'},
+  ];
+  document.getElementById('kpiGrid').innerHTML = kpis.map(k=>`
+    <div class="kpi ${k.cls}"><div class="label">${k.label}</div><div class="val">${k.val}</div></div>
+  `).join('');
+
+  // timelines
+  const tlEl = document.getElementById('timelineList');
+  if(results.length===0){
+    tlEl.innerHTML = '<div class="emptystate">ยังไม่มีข้อมูลลงเวลาสำหรับวันที่นี้ — ไปที่แท็บ "ลงเวลา" เพื่อเริ่มบันทึก</div>';
+  } else {
+    const DAY_START=6*60, DAY_END=20*60, SPAN=DAY_END-DAY_START;
+    tlEl.innerHTML = results.map(r=>{
+      const segsHtml = r.lines.map(l=>{
+        const left = Math.max(0,(l.start-DAY_START))/SPAN*100;
+        const width = Math.max(0.5,(l.end-l.start))/SPAN*100;
+        const cls = l.type==='HOLIDAY' ? 'WORK' : l.type;
+        return `<div class="seg ${cls}" style="left:${left}%;width:${width}%" title="${l.detail} ${fmtHHMM(l.start)}-${fmtHHMM(l.end)}">${width>7?fmtHHMM(l.start):''}</div>`;
+      }).join('');
+      return `<div class="emp-row">
+        <div class="emp-head"><span class="name">${empName(r.empId)} ${r.dayType==='HOLIDAY'?'<span class=\"tag HOLIDAY\">วันหยุด</span>':''}</span>
+        <span class="total">${fmtBaht(r.totalPay)} ฿</span></div>
+        <div class="strip-wrap">${segsHtml}</div>
+        <div class="ticks"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>20:00</span></div>
+      </div>`;
+    }).join('');
+  }
+
+  // cost by activity
+  let jumbo=0, work=0, ot=0;
+  results.forEach(r=>{ jumbo+=r.totalJumboPay; work+=r.totalHourlyPay; ot+=r.totalOTPay; });
+  const total = jumbo+work+ot;
+  const rows = [
+    ['ผ่าจัมโบ้', jumbo, 'JUMBO'],
+    ['งานรายชั่วโมง (ปกติ/วันหยุด)', work, 'WORK'],
+    ['OT', ot, 'OT'],
+  ];
+  document.getElementById('costByActivityTable').innerHTML = `
+    <tr><th>กิจกรรม</th><th class="right">จำนวนเงิน</th><th class="right">สัดส่วน</th></tr>
+    ${rows.map(([label,val,cls])=>`<tr><td><span class="tag ${cls}">${label}</span></td>
+      <td class="right">${fmtBaht(val)} ฿</td><td class="right">${total? (val/total*100).toFixed(1):'0.0'}%</td></tr>`).join('')}
+    <tr><td><b>รวมทั้งหมด</b></td><td class="right"><b>${fmtBaht(total)} ฿</b></td><td class="right">100%</td></tr>
+  `;
+}
+
+/* ============================================================
+   RENDER: TIME CLOCK
+============================================================ */
+function renderClockTab(){
+  const picker = document.getElementById('empPicker');
+  picker.innerHTML = DB.employees.map(e=>`<div class="pill ${selectedClockEmps.includes(e.id)?'active':''}" data-emp="${e.id}">${e.name}</div>`).join('');
+  picker.querySelectorAll('.pill').forEach(p=>p.onclick=()=>{
+    const id = p.dataset.emp;
+    const idx = selectedClockEmps.indexOf(id);
+    if(idx>=0) selectedClockEmps.splice(idx,1); else selectedClockEmps.push(id);
+    renderClockTab();
+  });
+
+  const dateKey = todayKey();
+  const label = selectedClockEmps.length===0 ? '-' :
+    selectedClockEmps.length===1 ? empName(selectedClockEmps[0]) :
+    selectedClockEmps.length+' คน: '+selectedClockEmps.map(empName).join(', ');
+  document.getElementById('clockEmpName').textContent = label;
+  document.getElementById('clockEmpName2').textContent = label;
+
+  if(!DB.days[dateKey]) DB.days[dateKey] = {dayType:{}, segments:{}};
+  const day = DB.days[dateKey];
+
+  if(selectedClockEmps.length===1){
+    document.getElementById('dayTypeSel').value = day.dayType[selectedClockEmps[0]] || 'NORMAL';
+  }
+
+  renderQuotaStatus(dateKey);
+
+  renderActivityDropdown();
+  initHourSelects();
+  onActivityChange();
+
+  const segTableEl = document.getElementById('segTable');
+  if(selectedClockEmps.length===0){
+    segTableEl.innerHTML = '<tr><td class="emptystate">เลือกพนักงานด้านบนเพื่อดู/เพิ่มรายการ</td></tr>';
+    return;
+  }
+
+  const rows = [];
+  selectedClockEmps.forEach(empId=>{
+    const segs = day.segments[empId] || [];
+    segs.forEach((s,i)=>{
+      rows.push(`<tr><td>${empName(empId)}</td><td>${s.start} – ${s.end||'…'}</td>
+        <td><span class="tag ${s.type}">${s.activityName || segTypeLabel(s.type)}</span></td>
+        <td class="right">${s.tons||'-'}</td>
+        <td class="right"><button class="btn btn-ghost" style="padding:3px 8px;font-size:10px" onclick="deleteSegment('${empId}','${dateKey}',${i})">ลบ</button></td></tr>`);
+    });
+  });
+  segTableEl.innerHTML = rows.length ? `
+    <tr><th>พนักงาน</th><th>เวลา</th><th>กิจกรรม</th><th class="right">ตัน</th><th></th></tr>
+    ${rows.join('')}
+  ` : '<tr><td class="emptystate" colspan="5">ยังไม่มีรายการวันนี้สำหรับพนักงานที่เลือก</td></tr>';
+}
+function selectAllEmps(){ selectedClockEmps = DB.employees.map(e=>e.id); renderClockTab(); }
+function clearEmpSelection(){ selectedClockEmps = []; renderClockTab(); }
+function renderQuotaStatus(dateKey){
+  const el = document.getElementById('quotaStatus');
+  if(selectedClockEmps.length===0){ el.innerHTML = ''; return; }
+  el.innerHTML = selectedClockEmps.map(empId=>{
+    const r = calculateDailyPayroll(empId, dateKey);
+    const used = r ? r.quotaUsedHrs : 0;
+    const pct = Math.min(100, used/8*100);
+    const remaining = Math.max(0, 8-used);
+    const full = used>=8;
+    return `<div class="quota-card">
+      <div class="row"><span class="name">${empName(empId)}</span>
+        <span class="hrs">${used.toFixed(1)} / 8.0 ชม.${full?' — ครบโควตาแล้ว':''}</span></div>
+      <div class="quota-bar"><div class="quota-bar-fill ${full?'full':''}" style="width:${pct}%"></div></div>
+      <div class="quota-note">${full? 'เวลาที่เพิ่มต่อจากนี้ (เลือก "ปกติ") ระบบจะคิดเป็น OT ให้อัตโนมัติ' : `เหลือโควตาปกติอีก ${remaining.toFixed(1)} ชม. ก่อนเข้า OT อัตโนมัติ`}</div>
+    </div>`;
+  }).join('');
+}
+function renderActivityDropdown(){
+  const sel = document.getElementById('manType');
+  const prev = sel.value;
+  sel.innerHTML = DB.activityTypes.map(at=>`<option value="${at.id}">${at.name} (${categoryLabel(at.category)})</option>`).join('');
+  if(DB.activityTypes.find(a=>a.id===prev)) sel.value = prev;
+}
+function categoryLabel(c){ return {WORK:'รายชั่วโมง',JUMBO:'รายตัน',BREAK:'ไม่คิดเงิน'}[c]||c; }
+function segTypeLabel(t){ return {WORK:'งานปกติ',JUMBO:'ผ่าจัมโบ้',BREAK:'พัก',OT:'OT'}[t]||t; }
+function nowHHMM(){ const d=new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+
+/* ---- custom hour/:00-:30 time pickers (dropdowns only, no free-typed minutes) ---- */
+function initHourSelects(){
+  ['manStartH','manEndH'].forEach(id=>{
+    const sel = document.getElementById(id);
+    if(sel && !sel.options.length){
+      sel.innerHTML = Array.from({length:24},(_,h)=>`<option value="${String(h).padStart(2,'0')}">${String(h).padStart(2,'0')} น.</option>`).join('');
+    }
+  });
+}
+function getTimeValue(prefix){
+  const h = document.getElementById(prefix+'H').value;
+  const m = document.getElementById(prefix+'M').value;
+  return h && m ? h+':'+m : '';
+}
+function setTimeValue(prefix, hhmm){
+  const [h,m] = hhmm.split(':');
+  const mRounded = (parseInt(m,10) < 30) ? '00' : '30';
+  document.getElementById(prefix+'H').value = h;
+  document.getElementById(prefix+'M').value = mRounded;
+}
+function fillNow(prefix){ setTimeValue(prefix, nowHHMM()); }
+
+function onActivityChange(){
+  const at = DB.activityTypes.find(a=>a.id===document.getElementById('manType').value);
+  document.getElementById('tonsField').style.display = (at && at.category==='JUMBO') ? '' : 'none';
+  document.getElementById('timeCategoryField').style.display = (at && at.category==='WORK') ? '' : 'none';
+}
+function toggleTonsField(){ onActivityChange(); } // kept for backward compatibility with any old inline calls
+
+document.getElementById('dayTypeSel')?.addEventListener('change', e=>{
+  if(selectedClockEmps.length===0) return;
+  const dateKey = todayKey();
+  if(!DB.days[dateKey]) DB.days[dateKey]={dayType:{},segments:{}};
+  selectedClockEmps.forEach(id=>{ DB.days[dateKey].dayType[id] = e.target.value; });
+  save();
+});
+
+function deleteSegment(empId, dateKey, idx){
+  showConfirm('ลบรายการนี้?', ()=>{
+    DB.days[dateKey].segments[empId].splice(idx,1);
+    save(); renderAll(); showToast('ลบรายการแล้ว');
+  });
+}
+
+/* ---- supervisor manual entry (the primary way activities get logged) ---- */
+function segmentsOverlap(aStart, aEnd, bStart, bEnd){
+  // compare using the same 30-min rounding the payroll engine uses, so "overlap" matches what actually gets paid
+  const as = roundToNearest30(toMinutes(aStart)), ae = roundToNearest30(toMinutes(aEnd));
+  const bs = roundToNearest30(toMinutes(bStart)), be = roundToNearest30(toMinutes(bEnd));
+  return as < be && bs < ae;
+}
+function findOverlapConflicts(dateKey, empIds, start, end){
+  const day = DB.days[dateKey];
+  const conflicts = [];
+  empIds.forEach(empId=>{
+    const segs = (day && day.segments && day.segments[empId]) || [];
+    const clash = segs.find(s=> s.end && segmentsOverlap(start, end, s.start, s.end));
+    if(clash) conflicts.push({empId, clash});
+  });
+  return conflicts;
+}
+
+function addManualSegment(){
+  if(selectedClockEmps.length===0){ showToast('เลือกพนักงานอย่างน้อย 1 คนก่อน', true); return; }
+  const at = DB.activityTypes.find(a=>a.id===document.getElementById('manType').value);
+  if(!at){ showToast('เลือกกิจกรรมก่อน (ไปตั้งค่าเพื่อเพิ่มรายการกิจกรรม)', true); return; }
+  const start = getTimeValue('manStart');
+  const end = getTimeValue('manEnd');
+  const tons = parseFloat(document.getElementById('manTons').value)||0;
+  const timeCategory = document.getElementById('manTimeCategory').value; // AUTO | FORCE_OT — only meaningful for WORK activities
+  if(!start || !end){ showToast('กรอกเวลาเริ่มและสิ้นสุด', true); return; }
+  if(end<=start){ showToast('เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม', true); return; }
+  if(at.category==='JUMBO' && tons<=0){ showToast('กรอกจำนวนตันสำหรับงานผ่าจัมโบ้', true); return; }
+  const dateKey = todayKey();
+  if(!DB.days[dateKey]) DB.days[dateKey] = {dayType:{}, segments:{}};
+
+  const conflicts = findOverlapConflicts(dateKey, selectedClockEmps, start, end);
+  if(conflicts.length){
+    const names = conflicts.map(c=>`${empName(c.empId)} (ซ้อนกับ ${c.clash.activityName||segTypeLabel(c.clash.type)} ${c.clash.start}–${c.clash.end})`).join(', ');
+    showToast('เวลาซ้อนกับรายการเดิม: '+names, true);
+    return;
+  }
+
+  selectedClockEmps.forEach(empId=>{
+    if(!DB.days[dateKey].segments[empId]) DB.days[dateKey].segments[empId]=[];
+    DB.days[dateKey].segments[empId].push({
+      type:at.category, activityName:at.name, start, end,
+      tons: at.category==='JUMBO'?tons:undefined,
+      timeCategory: at.category==='WORK' ? timeCategory : undefined
+    });
+  });
+  save(); renderAll(); showToast(`เพิ่มรายการให้ ${selectedClockEmps.length} คนแล้ว`);
+  document.getElementById('manTons').value='';
+}
+
+/* ============================================================
+   RENDER: ATTENDANCE
+============================================================ */
+const ATT_STATUSES = [
+  {code:'PRESENT', label:'มา'},
+  {code:'LATE', label:'มาสาย'},
+  {code:'LEAVE', label:'ลา'},
+  {code:'ABSENT', label:'ขาด'}
+];
+function attStatusLabel(code){ const s = ATT_STATUSES.find(x=>x.code===code); return s? s.label : '-'; }
+let attMonth = null;
+
+function setAttendance(empId, status){
+  const dateKey = todayKey();
+  if(!DB.attendance[dateKey]) DB.attendance[dateKey] = {};
+  const existing = DB.attendance[dateKey][empId];
+  if(existing && existing.status===status){
+    delete DB.attendance[dateKey][empId]; // tap the same status again to clear it
+  } else {
+    DB.attendance[dateKey][empId] = {status, note:(existing && existing.note) || ''};
+  }
+  save(); renderAttendanceTab();
+}
+function setAttendanceNote(empId, note){
+  const dateKey = todayKey();
+  if(!DB.attendance[dateKey]) DB.attendance[dateKey] = {};
+  if(!DB.attendance[dateKey][empId]) DB.attendance[dateKey][empId] = {status:null, note:''};
+  DB.attendance[dateKey][empId].note = note;
+  save();
+}
+
+function renderAttendanceTab(){
+  const dateKey = todayKey();
+  document.getElementById('attDateLabel').textContent = 'วันที่ '+formatThaiDate(dateKey);
+  const dayRecord = DB.attendance[dateKey] || {};
+
+  document.getElementById('attDailyList').innerHTML = DB.employees.map(e=>{
+    const rec = dayRecord[e.id] || {status:null, note:''};
+    const btns = ATT_STATUSES.map(s=>`<button class="att-btn ${rec.status===s.code?'active-'+s.code:''}" onclick="setAttendance('${e.id}','${s.code}')">${s.label}</button>`).join('');
+    return `<div class="att-row">
+      <span class="name">${e.name}</span>
+      <div class="att-status-btns">${btns}</div>
+      <input class="att-note" placeholder="หมายเหตุ (ถ้ามี)" value="${rec.note||''}" onchange="setAttendanceNote('${e.id}', this.value)">
+    </div>`;
+  }).join('') || '<div class="emptystate">ยังไม่มีพนักงานในระบบ</div>';
+
+  // monthly stats
+  if(!attMonth) attMonth = dateKey.slice(0,7);
+  const monthInput = document.getElementById('attMonthInput');
+  if(monthInput){ monthInput.value = attMonth; monthInput.onchange = ev=>{ attMonth = ev.target.value || attMonth; renderAttendanceTab(); }; }
+
+  const monthDates = Object.keys(DB.attendance).filter(k=>k.startsWith(attMonth)).sort();
+  const stats = {};
+  DB.employees.forEach(e=> stats[e.id] = {PRESENT:0, LATE:0, LEAVE:0, ABSENT:0, total:0});
+  monthDates.forEach(dk=>{
+    Object.entries(DB.attendance[dk]).forEach(([empId, rec])=>{
+      if(!rec.status || !stats[empId]) return;
+      stats[empId][rec.status]++;
+      stats[empId].total++;
+    });
+  });
+  const statRows = DB.employees.map(e=>[e.id, stats[e.id]]);
+  document.getElementById('attMonthlyTable').innerHTML = statRows.some(([,s])=>s.total>0) ? `
+    <tr><th>พนักงาน</th><th class="right">มา</th><th class="right">มาสาย</th><th class="right">ลา</th><th class="right">ขาด</th><th class="right">รวมวันที่บันทึก</th></tr>
+    ${statRows.map(([id,s])=>`<tr><td>${empName(id)}</td><td class="right">${s.PRESENT}</td><td class="right">${s.LATE}</td>
+      <td class="right">${s.LEAVE}</td><td class="right">${s.ABSENT}</td><td class="right"><b>${s.total}</b></td></tr>`).join('')}
+  ` : '<tr><td class="emptystate" colspan="6">ยังไม่มีการบันทึกการมาทำงานในเดือนนี้</td></tr>';
+
+  exportCache.attendance = {
+    title: 'สถิติการมาทำงานพนักงาน — เดือน '+attMonth,
+    subtitle: `จำนวนพนักงาน ${DB.employees.length} คน`,
+    headers: ['พนักงาน','มา','มาสาย','ลา','ขาด','รวมวันที่บันทึก'],
+    rows: statRows.map(([id,s])=>[empName(id), s.PRESENT, s.LATE, s.LEAVE, s.ABSENT, s.total]),
+    total: String(statRows.reduce((a,[,s])=>a+s.total,0))
+  };
+}
+
+/* ============================================================
+   RENDER: EMPLOYEES
+============================================================ */
+function renderEmployees(){
+  document.getElementById('empCount').textContent = DB.employees.length;
+  document.getElementById('empTable').innerHTML = `
+    <tr><th>รหัส</th><th>ชื่อ</th><th>ตำแหน่ง</th><th>แผนก</th><th></th></tr>
+    ${DB.employees.map(e=>`<tr><td>${e.id}</td><td>${e.name}</td><td>${e.pos}</td><td>${e.dept}</td>
+      <td class="right"><button class="btn btn-ghost" style="padding:3px 8px;font-size:10px" onclick="deleteEmployee('${e.id}')">ลบ</button></td></tr>`).join('')}
+  `;
+}
+function addEmployee(){
+  const id = document.getElementById('newEmpId').value.trim();
+  const name = document.getElementById('newEmpName').value.trim();
+  const pos = document.getElementById('newEmpPos').value.trim() || 'พนักงานคลัง';
+  const dept = document.getElementById('newEmpDept').value.trim() || 'วัตถุดิบ';
+  if(!id || !name){ showToast('กรอกรหัสและชื่อพนักงาน', true); return; }
+  if(DB.employees.find(e=>e.id===id)){ showToast('รหัสนี้มีอยู่แล้ว', true); return; }
+  DB.employees.push({id,name,pos,dept});
+  save();
+  document.getElementById('newEmpId').value='';document.getElementById('newEmpName').value='';
+  renderAll(); showToast('เพิ่มพนักงานแล้ว');
+}
+function deleteEmployee(id){
+  showConfirm('ลบพนักงานนี้? (ข้อมูลเวลาที่บันทึกไว้จะยังอยู่ในระบบ)', ()=>{
+    DB.employees = DB.employees.filter(e=>e.id!==id);
+    save(); renderAll(); showToast('ลบพนักงานแล้ว');
+  });
+}
+
+/* ============================================================
+   RENDER: REPORTS
+============================================================ */
+let traceEmps = [];
+let exportCache = {};
+function renderReports(){
+  const dateKey = todayKey();
+  document.getElementById('reportDateLabel').textContent = dateKey;
+  const results = calculateDayForAllEmployees(dateKey);
+
+  // ---- Activity Summary (matches the printed "สรุปกิจกรรม-ค่าแรง" format) ----
+  document.getElementById('activitySummaryDateLabel').textContent = 'วันที่ '+formatThaiDate(dateKey);
+  const empNames = results.map(r=>empName(r.empId));
+  document.getElementById('activitySummaryMeta').innerHTML = results.length
+    ? `จำนวน ${results.length} คน — ${empNames.map((n,i)=>(i+1)+'.'+n).join('  ')}`
+    : 'ไม่มีข้อมูลวันที่นี้';
+  const groups = calculateActivitySummary(dateKey);
+  const grandTotal = groups.reduce((a,g)=>a+g.pay,0);
+  document.getElementById('activitySummaryTable').innerHTML = groups.length ? `
+    <tr><th>ประเภท</th><th>ลักษณะงาน</th><th class="right">ปริมาณงาน</th><th>หน่วย</th><th class="right">อัตรา</th><th class="right">คิดเป็นเงิน</th><th>เวลา</th></tr>
+    ${groups.map(g=>`<tr><td><span class="tag ${g.category==='รายตัน'?'JUMBO':(g.category.includes('OT')?'OT':'WORK')}">${g.category}</span></td>
+      <td>${g.activityName}</td>
+      <td class="right">${g.qty.toFixed(g.unit==='ตัน'?1:2)}</td><td>${g.unit}</td>
+      <td class="right">${g.rate.toFixed(2)}</td><td class="right"><b>${fmtBaht(g.pay)}</b></td>
+      <td>${fmtHHMM(g.start)}-${fmtHHMM(g.end)} (${((g.end-g.start)/60).toFixed(1)} ชม.)</td></tr>`).join('')}
+    <tr><td colspan="5" class="right"><b>รวม</b></td><td class="right"><b>${fmtBaht(grandTotal)}</b></td><td></td></tr>
+  ` : '<tr><td class="emptystate" colspan="7">ไม่มีข้อมูลวันที่นี้</td></tr>';
+
+  exportCache.activitySummary = {
+    title: 'สรุปกิจกรรม-ค่าแรง คลังวัตถุดิบ — วันที่ '+formatThaiDate(dateKey),
+    subtitle: results.length ? `จำนวน ${results.length} คน — ${empNames.map((n,i)=>(i+1)+'.'+n).join('  ')}` : '',
+    headers: ['ประเภท','ลักษณะงาน','ปริมาณงาน','หน่วย','อัตรา','คิดเป็นเงิน(บาท)','เวลา'],
+    rows: groups.map(g=>[g.category, g.activityName, g.qty.toFixed(g.unit==='ตัน'?1:2), g.unit, g.rate.toFixed(2), g.pay.toFixed(2),
+      `${fmtHHMM(g.start)}-${fmtHHMM(g.end)} (${((g.end-g.start)/60).toFixed(1)} ชม.)`]),
+    total: fmtBaht(grandTotal)
+  };
+
+  document.getElementById('dailyReportTable').innerHTML = results.length ? `
+    <tr><th>พนักงาน</th><th>เข้า-ออก</th><th class="right">ปกติ</th><th class="right">OT</th><th class="right">ตัน</th><th class="right">รวม</th></tr>
+    ${results.map(r=>`<tr><td>${empName(r.empId)}${r.dayType==='HOLIDAY'?' <span class="tag HOLIDAY">หยุด</span>':''}</td>
+      <td>${fmtHHMM(r.clockIn)}–${fmtHHMM(r.clockOut)}</td>
+      <td class="right">${r.totalNormalHrs.toFixed(2)} ชม.</td>
+      <td class="right">${r.totalOTHrs.toFixed(2)} ชม.</td>
+      <td class="right">${r.totalTons.toFixed(1)}</td>
+      <td class="right"><b>${fmtBaht(r.totalPay)} ฿</b></td></tr>`).join('')}
+    <tr><td colspan="5"><b>รวมทั้งวัน</b></td><td class="right"><b>${fmtBaht(results.reduce((a,r)=>a+r.totalPay,0))} ฿</b></td></tr>
+  ` : '<tr><td class="emptystate" colspan="6">ไม่มีข้อมูลวันที่นี้</td></tr>';
+
+  exportCache.daily = {
+    title: 'สรุปค่าแรงรายวัน — วันที่ '+formatThaiDate(dateKey),
+    subtitle: results.length ? `จำนวน ${results.length} คน — ${empNames.map((n,i)=>(i+1)+'.'+n).join('  ')}` : '',
+    headers: ['พนักงาน','ประเภทวัน','เข้างาน','ออกงาน','ชั่วโมงปกติ','ชั่วโมงOT','ตัน','รวม(บาท)'],
+    rows: results.map(r=>[empName(r.empId), r.dayType==='HOLIDAY'?'วันหยุด':'วันปกติ', fmtHHMM(r.clockIn), fmtHHMM(r.clockOut),
+      r.totalNormalHrs.toFixed(2), r.totalOTHrs.toFixed(2), r.totalTons.toFixed(1), r.totalPay.toFixed(2)]),
+    total: fmtBaht(results.reduce((a,r)=>a+r.totalPay,0))
+  };
+
+  const tep = document.getElementById('traceEmpPicker');
+  tep.innerHTML = results.map(r=>`<div class="pill ${traceEmps.includes(r.empId)?'active':''}" data-emp="${r.empId}">${empName(r.empId)}</div>`).join('');
+  tep.querySelectorAll('.pill').forEach(p=>p.onclick=()=>{
+    const id = p.dataset.emp;
+    const idx = traceEmps.indexOf(id);
+    if(idx>=0) traceEmps.splice(idx,1); else traceEmps.push(id);
+    renderReports();
+  });
+  if(traceEmps.length===0 && results.length) traceEmps = [results[0].empId];
+
+  const traceResults = results.filter(r=>traceEmps.includes(r.empId));
+  let traceRowsHtml = '';
+  traceResults.forEach(r=>{
+    traceRowsHtml += `<tr><td colspan="6" style="background:var(--surface2);font-weight:700;color:var(--amber)">${empName(r.empId)}${r.dayType==='HOLIDAY'?' <span class="tag HOLIDAY">หยุด</span>':''}</td></tr>`;
+    r.lines.forEach(l=>{
+      traceRowsHtml += `<tr><td>${empName(r.empId)}</td><td>${fmtHHMM(l.start)}–${fmtHHMM(l.end)}</td>
+        <td><span class="tag ${l.type==='HOLIDAY'?'WORK':l.type}">${l.detail}</span></td>
+        <td class="right">${l.qty}</td><td class="right">${l.rate}</td><td class="right">${l.pay?fmtBaht(l.pay):'0.00'}</td></tr>`;
+    });
+    traceRowsHtml += `<tr><td colspan="5" class="right"><b>รวม ${empName(r.empId)}</b></td><td class="right"><b>${fmtBaht(r.totalPay)} ฿</b></td></tr>`;
+  });
+  document.getElementById('traceTable').innerHTML = traceResults.length ? `
+    <tr><th>พนักงาน</th><th>เวลา</th><th>กิจกรรม</th><th class="right">จำนวน</th><th class="right">อัตรา</th><th class="right">เงิน</th></tr>
+    ${traceRowsHtml}
+    <tr><td colspan="5"><b>รวมทั้งหมดที่เลือก</b></td><td class="right"><b>${fmtBaht(traceResults.reduce((a,r)=>a+r.totalPay,0))} ฿</b></td></tr>
+  ` : '<tr><td class="emptystate" colspan="6">เลือกพนักงานด้านบน (เลือกได้หลายคน)</td></tr>';
+
+  exportCache.trace = {
+    title: 'รายละเอียดการคำนวณ — วันที่ '+formatThaiDate(dateKey),
+    subtitle: traceResults.length ? `พนักงานที่เลือก: ${traceResults.map((r,i)=>(i+1)+'.'+empName(r.empId)).join('  ')}` : '',
+    headers: ['พนักงาน','เวลาเริ่ม','เวลาสิ้นสุด','กิจกรรม','จำนวน','อัตรา','เงิน(บาท)'],
+    rows: traceResults.flatMap(r=>r.lines.map(l=>[empName(r.empId), fmtHHMM(l.start), fmtHHMM(l.end), l.detail, l.qty, l.rate, (l.pay||0).toFixed(2)])),
+    total: fmtBaht(traceResults.reduce((a,r)=>a+r.totalPay,0))
+  };
+
+  // monthly
+  const month = dateKey.slice(0,7);
+  const monthDates = Object.keys(DB.days).filter(k=>k.startsWith(month));
+  const perEmp = {};
+  monthDates.forEach(dk=>{
+    calculateDayForAllEmployees(dk).forEach(r=>{
+      if(!perEmp[r.empId]) perEmp[r.empId] = {days:0, normal:0, ot:0, tons:0, pay:0};
+      const p = perEmp[r.empId];
+      p.days++; p.normal+=r.totalNormalHrs; p.ot+=r.totalOTHrs; p.tons+=r.totalTons; p.pay+=r.totalPay;
+    });
+  });
+  const rows = Object.entries(perEmp);
+  document.getElementById('monthlyTable').innerHTML = rows.length ? `
+    <tr><th>พนักงาน</th><th class="right">วันทำงาน</th><th class="right">ปกติ</th><th class="right">OT</th><th class="right">ตัน</th><th class="right">ค่าแรงรวม</th></tr>
+    ${rows.map(([id,p])=>`<tr><td>${empName(id)}</td><td class="right">${p.days}</td><td class="right">${p.normal.toFixed(1)}</td>
+      <td class="right">${p.ot.toFixed(1)}</td><td class="right">${p.tons.toFixed(1)}</td><td class="right"><b>${fmtBaht(p.pay)} ฿</b></td></tr>`).join('')}
+  ` : '<tr><td class="emptystate" colspan="6">ไม่มีข้อมูลในเดือนนี้</td></tr>';
+
+  exportCache.monthly = {
+    title: 'สรุปรายเดือน '+month,
+    subtitle: rows.length ? `พนักงาน: ${rows.map(([id],i)=>(i+1)+'.'+empName(id)).join('  ')}` : '',
+    headers: ['พนักงาน','วันทำงาน','ชั่วโมงปกติ','ชั่วโมงOT','ตัน','ค่าแรงรวม(บาท)'],
+    rows: rows.map(([id,p])=>[empName(id), p.days, p.normal.toFixed(1), p.ot.toFixed(1), p.tons.toFixed(1), p.pay.toFixed(2)]),
+    total: fmtBaht(rows.reduce((a,[,p])=>a+p.pay,0))
+  };
+}
+
+/* ============================================================
+   RENDER: SETTINGS
+============================================================ */
+function renderSettings(){
+  document.getElementById('rNormalHour').value = DB.rates.normalHour;
+  document.getElementById('rNormalOT').value = DB.rates.normalOT;
+  document.getElementById('rHolidayHour').value = DB.rates.holidayHour;
+  document.getElementById('rHolidayOT').value = DB.rates.holidayOT;
+  document.getElementById('rJumboNormal').value = DB.rates.jumboNormal;
+  document.getElementById('rJumboHoliday').value = DB.rates.jumboHoliday;
+
+  document.getElementById('activityTypeTable').innerHTML = DB.activityTypes.length ? `
+    <tr><th>ชื่อกิจกรรม</th><th>ประเภทการคำนวณ</th><th></th></tr>
+    ${DB.activityTypes.map(a=>`<tr><td>${a.name}</td><td><span class="tag ${a.category}">${categoryLabel(a.category)}</span></td>
+      <td class="right"><button class="btn btn-ghost" style="padding:3px 8px;font-size:10px" onclick="deleteActivityType('${a.id}')">ลบ</button></td></tr>`).join('')}
+  ` : '<tr><td class="emptystate">ยังไม่มีกิจกรรมในรายการ</td></tr>';
+}
+function saveRates(){
+  DB.rates = {
+    normalHour: parseFloat(document.getElementById('rNormalHour').value)||0,
+    normalOT: parseFloat(document.getElementById('rNormalOT').value)||0,
+    holidayHour: parseFloat(document.getElementById('rHolidayHour').value)||0,
+    holidayOT: parseFloat(document.getElementById('rHolidayOT').value)||0,
+    jumboNormal: parseFloat(document.getElementById('rJumboNormal').value)||0,
+    jumboHoliday: parseFloat(document.getElementById('rJumboHoliday').value)||0,
+  };
+  save();
+  showToast('บันทึกอัตราค่าแรงแล้ว');
+  renderAll();
+}
+
+/* ============================================================ */
+function renderAll(){
+  renderDashboard();
+  renderClockTab();
+  renderAttendanceTab();
+  renderEmployees();
+  renderReports();
+  renderSettings();
+}
+
+initDate();
+renderAll();
+</script>
+</body>
+</html>
